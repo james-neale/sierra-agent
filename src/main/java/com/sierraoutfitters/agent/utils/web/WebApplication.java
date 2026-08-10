@@ -5,12 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sierraoutfitters.agent.auth.CustomerSession;
 import com.sierraoutfitters.agent.chat.ConversationRepository;
 import com.sierraoutfitters.agent.chat.ConversationClosedException;
+import com.sierraoutfitters.agent.chat.AgentBehavior;
 import com.sierraoutfitters.agent.chat.ConversationState;
 import com.sierraoutfitters.agent.chat.OpenAiResponsesClient;
 import com.sierraoutfitters.agent.chat.PersistedToolCallRecorder;
 import com.sierraoutfitters.agent.chat.PersonaConfiguration;
 import com.sierraoutfitters.agent.chat.SierraAgent;
 import com.sierraoutfitters.agent.utils.config.ApiKeyLoader;
+import com.sierraoutfitters.agent.utils.config.AgentBehaviorLoader;
 import com.sierraoutfitters.agent.events.EventEnvelope;
 import com.sierraoutfitters.agent.utils.console.CustomerSelector;
 import com.sierraoutfitters.agent.utils.db.DatabaseConfig;
@@ -83,7 +85,7 @@ public final class WebApplication {
                 ApiKeyLoader.load(json),
                 System.getenv().getOrDefault("OPENAI_MODEL", "gpt-4.1-mini"),
                 WorldState.fold(events),
-                new ConversationRepository(eventStore),
+                new ConversationRepository(eventStore, AgentBehaviorLoader.load()),
                 loadDemoPassword());
         application.start(Integer.parseInt(System.getenv().getOrDefault("PORT", "8080")));
     }
@@ -240,6 +242,17 @@ public final class WebApplication {
                 sendJson(exchange, 200, view(conversations.setPersona(conversationId, persona)));
                 return;
             }
+            if (method.equals("PUT") && segments.length == 5 && segments[4].equals("behavior")) {
+                JsonNode body = readJson(exchange);
+                CustomerSession customer = customer(body.path("customerEmail").asText());
+                ConversationState existing = conversations.require(conversationId);
+                requireOwner(existing, customer);
+                AgentBehavior behavior = new AgentBehavior(
+                        body.path("name").asText(), body.path("instructions").asText());
+                sendJson(exchange, 200, view(
+                        conversations.setAgentBehavior(conversationId, behavior)));
+                return;
+            }
         }
         sendJson(exchange, 405, Map.of("error", "Method not allowed"));
     }
@@ -271,6 +284,7 @@ public final class WebApplication {
                 ? null
                 : conversation.currentTimeOverride().atZone(PACIFIC).toLocalDateTime().toString());
         summary.put("persona", conversation.persona());
+        summary.put("agentBehavior", conversation.agentBehavior());
         summary.put("escalation", conversation.escalation());
         return summary;
     }

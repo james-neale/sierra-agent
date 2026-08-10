@@ -12,6 +12,7 @@ import com.sierraoutfitters.agent.events.ConversationTimeOverridden;
 import com.sierraoutfitters.agent.events.ConversationTimeOverrideCleared;
 import com.sierraoutfitters.agent.events.ConversationPersonaSet;
 import com.sierraoutfitters.agent.events.ConversationEscalated;
+import com.sierraoutfitters.agent.events.ConversationAgentBehaviorSet;
 import com.sierraoutfitters.agent.events.AdversaryCheckCompleted;
 import com.sierraoutfitters.agent.events.OrderAttachmentProduced;
 import com.sierraoutfitters.agent.events.ResponseQualityChecked;
@@ -46,6 +47,8 @@ public final class JdbcEventStore implements EventStore {
     private static final String ADVERSARY_CHECK_COMPLETED = "adversary-check-completed.v1";
     private static final String ORDER_ATTACHMENT_PRODUCED = "order-attachment-produced.v1";
     private static final String CONVERSATION_ESCALATED = "conversation-escalated.v1";
+    private static final String CONVERSATION_AGENT_BEHAVIOR_SET =
+            "conversation-agent-behavior-set.v1";
 
     private final DatabaseConfig config;
     private final ObjectMapper json;
@@ -172,6 +175,7 @@ public final class JdbcEventStore implements EventStore {
             case AdversaryCheckCompleted ignored -> ADVERSARY_CHECK_COMPLETED;
             case OrderAttachmentProduced ignored -> ORDER_ATTACHMENT_PRODUCED;
             case ConversationEscalated ignored -> CONVERSATION_ESCALATED;
+            case ConversationAgentBehaviorSet ignored -> CONVERSATION_AGENT_BEHAVIOR_SET;
         };
     }
 
@@ -207,6 +211,8 @@ public final class JdbcEventStore implements EventStore {
                         json.readValue(payload, OrderAttachmentProduced.class);
                 case CONVERSATION_ESCALATED ->
                         json.readValue(payload, ConversationEscalated.class);
+                case CONVERSATION_AGENT_BEHAVIOR_SET ->
+                        json.readValue(payload, ConversationAgentBehaviorSet.class);
                 default -> throw new SQLException("Unknown event type: " + eventType);
             };
         } catch (JsonProcessingException exception) {

@@ -11,7 +11,7 @@ public sealed interface ConversationEvent extends WorldEvent
                 ToolCallRequested, ToolCallCompleted, ConversationTimeOverridden,
                 ConversationTimeOverrideCleared, ConversationPersonaSet,
                 ResponseQualityChecked, AdversaryCheckCompleted, OrderAttachmentProduced,
-                ConversationEscalated {
+                ConversationEscalated, ConversationAgentBehaviorSet {
     UUID conversationId();
 
     void applyTo(Projection projection, EventEnvelope envelope);
@@ -37,6 +37,8 @@ public sealed interface ConversationEvent extends WorldEvent
                 int maxResponseCharacters,
                 ClosingQuestionPolicy closingQuestionPolicy,
                 boolean responseQualityChecksEnabled);
+
+        void setAgentBehavior(String name, String instructions);
 
         void recordResponseQuality(
                 int assistantMessageNumber,

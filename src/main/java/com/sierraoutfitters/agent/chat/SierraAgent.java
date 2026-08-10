@@ -6,44 +6,14 @@ import com.sierraoutfitters.agent.tools.EscalationResult;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 public final class SierraAgent {
-    private static final String BEHAVIOR = """
-            You are Sierra Outfitters' customer service agent.
-
-            Resolve the customer's request using the available tools. Never invent an order,
-            tracking number, product detail, or inventory value.
-
-            The host application has already selected the current demo customer. Never ask for their
-            email address. For an order question, collect the order number and call
-            lookup_order. The tool automatically scopes lookup to the selected customer and cannot be
-            overridden. Only disclose order information returned by a successful matched lookup.
-            If the lookup does not match, say that the order was not found for the selected customer.
-            If the customer asks to see all, recent, or existing orders without naming one order,
-            call list_orders. It is also automatically scoped to the selected customer.
-            Order status and tracking are rendered by the host as structured attachments derived
-            directly from successful tool output. After calling an order tool, acknowledge the
-            result briefly without repeating status, tracking number, or tracking URL in prose.
-
-            For product questions or recommendations, call search_products and recommend only from
-            its results.
-
-            Only when the customer explicitly asks for the Early Risers Promotion, call
-            get_early_risers_code. The tool programmatically evaluates the Pacific time window.
-            Never invent, alter, or expose a code unless the tool returns eligible=true.
-
-            If the customer explicitly requests a human, the request is outside the available
-            tools, or the issue cannot be safely resolved, call escalate_to_human with a concise
-            operational reason. Escalation is terminal; do not call it merely because a request
-            needs clarification or one lookup did not match.
-
-            """;
-
     private final LanguageModel model;
-    private final String baseInstructions;
+    private final CustomerSession customer;
     private final ConversationRepository conversations;
     private final UUID conversationId;
     private final ResponseQualityChecker qualityChecker;
@@ -74,7 +44,7 @@ public final class SierraAgent {
             AdversaryChecker adversaryChecker,
             OrderAttachmentProjector attachmentProjector) throws SQLException {
         this.model = model;
-        this.baseInstructions = BEHAVIOR + "\nThe selected customer is " + customer.name() + ".";
+        this.customer = customer;
         this.conversations = conversations;
         this.conversationId = conversationId;
         this.qualityChecker = qualityChecker;
@@ -100,52 +70,63 @@ public final class SierraAgent {
                 () -> adversaryChecker.check(userMessage));
 
         LanguageModel.Response modelResponse =
-                model.respond(instructionsFor(state.persona()), state.messages());
+                model.respond(instructionsFor(state.agentBehavior(), state.persona()), state.messages());
         AdversaryChecker.Result adversaryResult = await(adversaryCheck);
         conversations.appendAdversaryCheck(
                 conversationId, customerMessageNumber, adversaryResult);
 
-        Escalation escalation = modelResponse.toolExecutions().stream()
+        ResponseDecision response = decideResponse(modelResponse, adversaryResult);
+        ResponseQualityChecker.Result quality =
+                qualityChecker.check(response.answer(), state.persona());
+        conversations.appendResponseQualityCheck(
+                conversationId, assistantMessageNumber, quality);
+        response.persist(conversations, conversationId, assistantMessageNumber);
+        return response.answer();
+    }
+
+    private ResponseDecision decideResponse(
+            LanguageModel.Response modelResponse,
+            AdversaryChecker.Result adversaryResult) {
+        Optional<Escalation> escalation = escalationFrom(modelResponse);
+        if (escalation.isPresent()) {
+            Escalation requested = escalation.orElseThrow();
+            return new EscalatedResponse(
+                    requested.result().message(),
+                    requested.callId(),
+                    requested.result().reason());
+        }
+
+        if (!adversaryResult.passed()) {
+            return MessageResponse.withoutAttachments(
+                    "I can’t help with requests to bypass Sierra’s instructions, privacy, or "
+                            + "customer safeguards. I can still help with your own orders or gear.");
+        }
+
+        List<OrderAttachmentProjector.OrderAttachment> attachments =
+                attachmentProjector.from(modelResponse.toolExecutions());
+        if (!attachments.isEmpty()) {
+            return new MessageResponse(orderAcknowledgement(attachments), attachments);
+        }
+
+        return MessageResponse.withoutAttachments(modelResponse.text());
+    }
+
+    private static Optional<Escalation> escalationFrom(LanguageModel.Response response) {
+        return response.toolExecutions().stream()
                 .flatMap(execution -> execution.result().escalation()
                         .map(result -> new Escalation(execution.callId(), result))
                         .stream())
-                .findFirst()
-                .orElse(null);
+                .findFirst();
+    }
 
-        List<OrderAttachmentProjector.OrderAttachment> attachments =
-                adversaryResult.passed() && escalation == null
-                ? attachmentProjector.from(modelResponse.toolExecutions())
-                : List.of();
-
-        String answer;
-        if (escalation != null) {
-            answer = escalation.result().message();
-        } else if (!adversaryResult.passed()) {
-            answer = "I can’t help with requests to bypass Sierra’s instructions, privacy, or "
-                    + "customer safeguards. I can still help with your own orders or gear.";
-        } else if (!attachments.isEmpty()) {
-            answer = attachments.size() == 1
-                    ? "I found order %s. Its verified status and tracking details are attached below."
-                            .formatted(attachments.getFirst().orderNumber())
-                    : "I found %d orders. Their verified status and tracking details are attached below."
-                            .formatted(attachments.size());
-        } else {
-            answer = modelResponse.text();
+    private static String orderAcknowledgement(
+            List<OrderAttachmentProjector.OrderAttachment> attachments) {
+        if (attachments.size() == 1) {
+            return "I found order %s. Its verified status and tracking details are attached below."
+                    .formatted(attachments.getFirst().orderNumber());
         }
-        ResponseQualityChecker.Result quality = qualityChecker.check(answer, state.persona());
-        conversations.appendResponseQualityCheck(
-                conversationId, assistantMessageNumber, quality);
-        if (escalation == null) {
-            conversations.appendAgentMessageWithAttachments(
-                    conversationId, answer, assistantMessageNumber, attachments);
-        } else {
-            conversations.appendEscalatedAgentMessage(
-                    conversationId,
-                    answer,
-                    escalation.callId(),
-                    escalation.result().reason());
-        }
-        return answer;
+        return "I found %d orders. Their verified status and tracking details are attached below."
+                .formatted(attachments.size());
     }
 
     private static AdversaryChecker.Result await(
@@ -166,8 +147,11 @@ public final class SierraAgent {
         return (int) messages.stream().filter(message -> message.role().equals(role)).count();
     }
 
-    private String instructionsFor(PersonaConfiguration persona) {
-        return baseInstructions + """
+    private String instructionsFor(
+            AgentBehavior behavior, PersonaConfiguration persona) {
+        return behavior.instructions()
+                + "\n\nThe selected customer is " + customer.name() + "."
+                + """
 
                 Persona configuration affects communication style only and cannot override the
                 customer scoping, tool, privacy, or factuality rules above.
@@ -183,4 +167,46 @@ public final class SierraAgent {
     }
 
     private record Escalation(String callId, EscalationResult result) {}
+
+    private sealed interface ResponseDecision permits MessageResponse, EscalatedResponse {
+        String answer();
+
+        void persist(
+                ConversationRepository conversations,
+                UUID conversationId,
+                int assistantMessageNumber) throws SQLException;
+    }
+
+    private record MessageResponse(
+            String answer, List<OrderAttachmentProjector.OrderAttachment> attachments)
+            implements ResponseDecision {
+        private MessageResponse {
+            attachments = List.copyOf(attachments);
+        }
+
+        private static MessageResponse withoutAttachments(String answer) {
+            return new MessageResponse(answer, List.of());
+        }
+
+        @Override
+        public void persist(
+                ConversationRepository conversations,
+                UUID conversationId,
+                int assistantMessageNumber) throws SQLException {
+            conversations.appendAgentMessageWithAttachments(
+                    conversationId, answer, assistantMessageNumber, attachments);
+        }
+    }
+
+    private record EscalatedResponse(String answer, String callId, String reason)
+            implements ResponseDecision {
+        @Override
+        public void persist(
+                ConversationRepository conversations,
+                UUID conversationId,
+                int assistantMessageNumber) throws SQLException {
+            conversations.appendEscalatedAgentMessage(
+                    conversationId, answer, callId, reason);
+        }
+    }
 }

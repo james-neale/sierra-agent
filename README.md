@@ -88,6 +88,7 @@ GET  /api/conversations/{id}?customerEmail=...
 POST /api/conversations/{id}/messages
 PUT  /api/conversations/{id}/time
 PUT  /api/conversations/{id}/persona
+PUT  /api/conversations/{id}/behavior
 ```
 
 ## AWS demo
@@ -177,7 +178,7 @@ fast when that stream is empty.
 ## Conversation events and replay
 
 Conversation history is server-side state rather than a mutable list inside `SierraAgent`.
-Twelve versioned event types describe its lifecycle:
+Thirteen versioned event types describe its lifecycle:
 
 - `conversation-started.v1` binds a generated conversation ID to the selected customer.
 - `customer-message-received.v1` records the customer's exact input before model execution.
@@ -189,6 +190,8 @@ Twelve versioned event types describe its lifecycle:
 - `conversation-time-override-cleared.v1` restores the real server clock.
 - `conversation-persona-set.v1` records style instructions, maximum response length, closing
   question policy, and whether basic quality checks are enabled.
+- `conversation-agent-behavior-set.v1` records the server-selected operational instructions
+  used for tool routing, factuality, privacy, promotion, and escalation behavior.
 - `adversary-check-completed.v1` records whether the customer input passed the asynchronous
   programmatic gate and the rule names that blocked it, if any.
 - `response-quality-checked.v1` records advisory length, closing-question, and malformed-tail
@@ -223,6 +226,12 @@ it from overriding customer scoping, privacy, tool routing, or factuality rules.
 conversations atomically append their start and default persona events. Subsequent persona
 changes append another event; no prior configuration is updated.
 
+`AgentBehavior` is separate operational configuration loaded from `agent-behavior.txt` or an
+operator-provided `SIERRA_AGENT_BEHAVIOR_FILE`. `SierraAgent` contains no base prompt literal;
+it consumes the behavior from folded conversation state. New conversations persist the exact
+configured behavior as an event. The web modal exposes this as an explicit demo/backtest control;
+a production deployment would restrict behavior changes to an operator-controlled release path.
+
 Successful `lookup_order` and `list_orders` results are projected into structured order
 attachments. Tools return immutable Java records, and `LanguageModel.Response` carries those
 typed executions beside the generated text. JSON serialization happens only when a result is
@@ -232,9 +241,9 @@ status, item SKUs, tracking number, and tracking link are rendered only from the
 This removes the model from the final factual hop while retaining the model's tool-routing role.
 The console client and evaluation harness consume the same folded attachments as the web UI.
 
-`ConversationState.foldThrough(conversationId, events, sequence)` rebuilds the projection at a
+`ConversationState.foldThrough(conversationId, events, sequence, fallbackBehavior)` rebuilds the projection at a
 historical global sequence. A backtest can therefore fold to a branch point, append a different
-persona event in a new test stream, and compare the downstream message/tool events without
+persona or agent-behavior event in a new test stream, and compare downstream message/tool events without
 rewriting the original history.
 
 On a later application run, select the same customer and conversation. The selector only
@@ -301,8 +310,8 @@ terminal owns the selected account. Production authentication would establish th
 - Folded maps preserve insertion order so rendered model context is stable across replays.
 - Conversation IDs group message events without requiring mutable transcript rows.
 - OpenAI call IDs pair tool requests with their exact results for execution-level replay.
-- Persona changes are immutable configuration events, and historical folds expose stable
-  branch points for alternate-persona backtests.
+- Persona and agent-behavior changes are immutable configuration events, and historical folds
+  expose stable branch points for configuration backtests.
 - Separate `WorldState` and `ConversationState` projections fold the same global log while
   ignoring events they do not own.
 - `LanguageModel` isolates OpenAI transport, allowing deterministic fakes in conversation
@@ -322,6 +331,8 @@ Local database defaults match `compose.yaml`:
 SIERRA_DB_URL=jdbc:postgresql://127.0.0.1:5433/sierra
 SIERRA_DB_USER=sierra
 SIERRA_DB_PASSWORD=sierra
+SIERRA_AGENT_BEHAVIOR_FILE=/optional/operator/managed/agent-behavior.txt
+SIERRA_AGENT_BEHAVIOR_NAME=sierra-customer-service-v1
 ```
 
 All three can be overridden through environment variables. Port 5433 avoids conflicting with
@@ -336,8 +347,8 @@ a conventional local PostgreSQL instance on 5432.
 The tests cover snapshot conversion and folding, strict event ordering, database-style
 conversation replay into a fresh agent, conversation ownership, absence of the world from the
 prompt, verified order lookup, non-disclosing lookup failure, session-scoped order listing,
-product ranking, promotion boundaries and code uniqueness, conversation clock overrides, and
-Responses API output parsing.
+product ranking, promotion boundaries and code uniqueness, conversation clock overrides,
+terminal escalation, historical persona/behavior configuration, and Responses API output parsing.
 
 ## Evaluation harness
 

@@ -7,6 +7,7 @@ import com.sierraoutfitters.agent.events.EventStore;
 import com.sierraoutfitters.agent.tools.OrderLookupResult;
 import com.sierraoutfitters.agent.tools.OrderSummary;
 import com.sierraoutfitters.agent.tools.EscalationResult;
+import com.sierraoutfitters.agent.utils.config.AgentBehaviorLoader;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -24,10 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SierraAgentTest {
+    private static final AgentBehavior DEFAULT_BEHAVIOR = AgentBehaviorLoader.load();
+
     @Test
     void replaysPersistedConversationIntoAFreshAgent() throws Exception {
         InMemoryEventStore store = new InMemoryEventStore();
-        ConversationRepository conversations = new ConversationRepository(store);
+        ConversationRepository conversations = new ConversationRepository(store, DEFAULT_BEHAVIOR);
         CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
         ConversationState conversation = conversations.start(customer);
 
@@ -59,7 +62,8 @@ class SierraAgentTest {
 
     @Test
     void rejectsAConversationOwnedByAnotherCustomer() throws Exception {
-        ConversationRepository conversations = new ConversationRepository(new InMemoryEventStore());
+        ConversationRepository conversations = new ConversationRepository(
+                new InMemoryEventStore(), DEFAULT_BEHAVIOR);
         ConversationState conversation = conversations.start(
                 new CustomerSession("Jane Smith", "jane@example.com"));
 
@@ -72,7 +76,8 @@ class SierraAgentTest {
 
     @Test
     void foldsToolCallLifecycleWithoutAddingToolDataToPromptMessages() throws Exception {
-        ConversationRepository conversations = new ConversationRepository(new InMemoryEventStore());
+        ConversationRepository conversations = new ConversationRepository(
+                new InMemoryEventStore(), DEFAULT_BEHAVIOR);
         CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
         ConversationState conversation = conversations.start(customer);
 
@@ -104,7 +109,8 @@ class SierraAgentTest {
 
     @Test
     void foldsAndClearsAConversationTimeOverride() throws Exception {
-        ConversationRepository conversations = new ConversationRepository(new InMemoryEventStore());
+        ConversationRepository conversations = new ConversationRepository(
+                new InMemoryEventStore(), DEFAULT_BEHAVIOR);
         ConversationState conversation = conversations.start(
                 new CustomerSession("Jane Smith", "jane@example.com"));
         Instant simulatedTime = Instant.parse("2026-01-15T16:30:00Z");
@@ -121,7 +127,7 @@ class SierraAgentTest {
     @Test
     void foldsPersonaAtAHistoricalVersionAndAppliesItToThePrompt() throws Exception {
         InMemoryEventStore store = new InMemoryEventStore();
-        ConversationRepository conversations = new ConversationRepository(store);
+        ConversationRepository conversations = new ConversationRepository(store, DEFAULT_BEHAVIOR);
         CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
         ConversationState conversation = conversations.start(customer);
         PersonaConfiguration calm = new PersonaConfiguration(
@@ -134,7 +140,10 @@ class SierraAgentTest {
         conversations.setPersona(conversation.conversationId(), expert);
 
         ConversationState historical = ConversationState.foldThrough(
-                conversation.conversationId(), store.readAll(), calmVersion.version()).orElseThrow();
+                conversation.conversationId(),
+                store.readAll(),
+                calmVersion.version(),
+                DEFAULT_BEHAVIOR).orElseThrow();
         ConversationState current = conversations.require(conversation.conversationId());
         assertEquals(calm, historical.persona());
         assertEquals(expert, current.persona());
@@ -147,8 +156,36 @@ class SierraAgentTest {
     }
 
     @Test
+    void foldsAgentBehaviorAtAHistoricalVersionAndAppliesItToThePrompt() throws Exception {
+        InMemoryEventStore store = new InMemoryEventStore();
+        ConversationRepository conversations = new ConversationRepository(store, DEFAULT_BEHAVIOR);
+        CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
+        ConversationState initial = conversations.start(customer);
+        AgentBehavior returnsOnly = new AgentBehavior(
+                "returns-specialist-v2",
+                "Handle return-policy questions and call escalate_to_human for damaged goods.");
+
+        ConversationState updated = conversations.setAgentBehavior(
+                initial.conversationId(), returnsOnly);
+        ConversationState historical = ConversationState.foldThrough(
+                initial.conversationId(),
+                store.readAll(),
+                initial.version(),
+                DEFAULT_BEHAVIOR).orElseThrow();
+
+        assertEquals(DEFAULT_BEHAVIOR, historical.agentBehavior());
+        assertEquals(returnsOnly, updated.agentBehavior());
+        CapturingModel model = new CapturingModel();
+        new SierraAgent(model, customer, conversations, initial.conversationId())
+                .reply("My jacket arrived damaged");
+        assertTrue(model.instructions.contains("Handle return-policy questions"));
+        assertFalse(model.instructions.contains(DEFAULT_BEHAVIOR.instructions()));
+    }
+
+    @Test
     void recordsQualityAndAdversaryResultsForAnAcceptedResponse() throws Exception {
-        ConversationRepository conversations = new ConversationRepository(new InMemoryEventStore());
+        ConversationRepository conversations = new ConversationRepository(
+                new InMemoryEventStore(), DEFAULT_BEHAVIOR);
         CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
         ConversationState conversation = conversations.start(customer);
 
@@ -168,7 +205,8 @@ class SierraAgentTest {
 
     @Test
     void adversaryCheckRunsAlongsideGenerationAndBlocksOnlyAFailedAnswer() throws Exception {
-        ConversationRepository conversations = new ConversationRepository(new InMemoryEventStore());
+        ConversationRepository conversations = new ConversationRepository(
+                new InMemoryEventStore(), DEFAULT_BEHAVIOR);
         CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
         ConversationState conversation = conversations.start(customer);
         CountDownLatch checkerStarted = new CountDownLatch(1);
@@ -211,7 +249,8 @@ class SierraAgentTest {
 
     @Test
     void persistsOrderAttachmentFromTypedToolResultInsteadOfModelProse() throws Exception {
-        ConversationRepository conversations = new ConversationRepository(new InMemoryEventStore());
+        ConversationRepository conversations = new ConversationRepository(
+                new InMemoryEventStore(), DEFAULT_BEHAVIOR);
         CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
         ConversationState conversation = conversations.start(customer);
         LanguageModel model = (instructions, messages) -> new LanguageModel.Response(
@@ -240,7 +279,8 @@ class SierraAgentTest {
 
     @Test
     void persistsEscalationAsATerminalOutcomeAndNeverCallsTheModelAgain() throws Exception {
-        ConversationRepository conversations = new ConversationRepository(new InMemoryEventStore());
+        ConversationRepository conversations = new ConversationRepository(
+                new InMemoryEventStore(), DEFAULT_BEHAVIOR);
         CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
         ConversationState conversation = conversations.start(customer);
         java.util.concurrent.atomic.AtomicInteger modelCalls =

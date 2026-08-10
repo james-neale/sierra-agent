@@ -10,6 +10,7 @@ import com.sierraoutfitters.agent.chat.ConversationRepository;
 import com.sierraoutfitters.agent.chat.ConversationState;
 import com.sierraoutfitters.agent.chat.PersistedToolCallRecorder;
 import com.sierraoutfitters.agent.utils.config.ApiKeyLoader;
+import com.sierraoutfitters.agent.utils.config.AgentBehaviorLoader;
 import com.sierraoutfitters.agent.events.EventEnvelope;
 import com.sierraoutfitters.agent.utils.console.CustomerSelector;
 import com.sierraoutfitters.agent.utils.db.DatabaseConfig;
@@ -45,8 +46,9 @@ public final class EvaluationApplication {
 
             Implementation facts: order lookup already accepts and normalizes numbers with or without
             a leading #. Customer identity comes from a local demo selector and cannot be supplied by
-            the model. There is currently no escalation tool. Do not recommend work that these facts
-            show is already implemented, and do not claim an action can be offered without a tool.
+            the model. A terminal escalate_to_human tool is implemented. Do not recommend work that
+            these facts show is already implemented, and do not claim an action can be offered without
+            a tool.
             """;
 
     private EvaluationApplication() {}
@@ -131,7 +133,8 @@ public final class EvaluationApplication {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unknown scenario customer: " + scenario.customerEmail()));
 
-        ConversationRepository conversations = new ConversationRepository(eventStore);
+        ConversationRepository conversations = new ConversationRepository(
+                eventStore, AgentBehaviorLoader.load());
         ConversationState conversation = conversations.start(customer);
         if (scenario.currentTimeOverride() != null) {
             conversation = conversations.overrideCurrentTime(
@@ -192,6 +195,7 @@ public final class EvaluationApplication {
                         ? null
                         : conversation.currentTimeOverride().toString(),
                 conversation.persona(),
+                conversation.agentBehavior(),
                 agentModel,
                 conversation.startedAt().toString(),
                 completed,
@@ -261,6 +265,7 @@ public final class EvaluationApplication {
                 scenario.personaOverride() == null
                         ? com.sierraoutfitters.agent.chat.PersonaConfiguration.DEFAULT
                         : scenario.personaOverride(),
+                AgentBehaviorLoader.load(),
                 agentModel,
                 Instant.now().toString(),
                 false,

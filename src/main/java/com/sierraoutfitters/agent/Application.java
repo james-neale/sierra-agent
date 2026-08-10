@@ -8,6 +8,7 @@ import com.sierraoutfitters.agent.chat.ConversationRepository;
 import com.sierraoutfitters.agent.chat.ConversationState;
 import com.sierraoutfitters.agent.chat.PersistedToolCallRecorder;
 import com.sierraoutfitters.agent.utils.config.ApiKeyLoader;
+import com.sierraoutfitters.agent.utils.config.AgentBehaviorLoader;
 import com.sierraoutfitters.agent.events.EventEnvelope;
 import com.sierraoutfitters.agent.utils.console.CustomerSelector;
 import com.sierraoutfitters.agent.utils.console.ConversationSelector;
@@ -38,7 +39,8 @@ public final class Application {
 
         try (Scanner input = new Scanner(System.in)) {
             CustomerSession customer = new CustomerSelector().select(world, input, System.out);
-            ConversationRepository conversations = new ConversationRepository(eventStore);
+            ConversationRepository conversations = new ConversationRepository(
+                    eventStore, AgentBehaviorLoader.load());
             ConversationState conversation = new ConversationSelector().select(
                     conversations, customer, input, System.out);
             OpenAiResponsesClient languageModel = new OpenAiResponsesClient(

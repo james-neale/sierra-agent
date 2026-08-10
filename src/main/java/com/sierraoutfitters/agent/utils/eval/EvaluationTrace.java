@@ -1,6 +1,7 @@
 package com.sierraoutfitters.agent.utils.eval;
 
 import com.sierraoutfitters.agent.chat.PersonaConfiguration;
+import com.sierraoutfitters.agent.chat.AgentBehavior;
 
 import java.util.List;
 
@@ -12,6 +13,7 @@ public record EvaluationTrace(
         String conversationId,
         String currentTimeOverride,
         PersonaConfiguration persona,
+        AgentBehavior agentBehavior,
         String agentModel,
         String startedAt,
         boolean completed,
@@ -37,6 +39,7 @@ public record EvaluationTrace(
                 conversationId,
                 currentTimeOverride,
                 persona,
+                agentBehavior,
                 agentModel,
                 startedAt,
                 completed,

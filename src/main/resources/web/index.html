@@ -75,6 +75,12 @@
           <p id="persona-status" class="helper">Start a conversation to configure its persona.</p>
           <button id="open-persona" type="button">Configure persona</button>
         </section>
+        <section class="persona-control">
+          <p class="eyebrow">Agent behavior</p>
+          <strong id="active-behavior-name">No conversation selected</strong>
+          <p id="behavior-status" class="helper">Start a conversation to inspect its operational instructions.</p>
+          <button id="open-behavior" type="button">Configure behavior</button>
+        </section>
         <section class="clock-control">
           <label for="test-time">Simulated Pacific time</label>
           <input id="test-time" type="datetime-local" aria-describedby="clock-status">
@@ -129,6 +135,23 @@
       <div class="modal-actions">
         <button id="cancel-persona" class="text-button" type="button">Cancel</button>
         <button id="apply-persona" type="submit">Append persona event</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="behavior-modal" class="persona-modal" aria-labelledby="behavior-modal-title">
+    <form id="behavior-form" class="persona-form">
+      <header>
+        <p class="eyebrow">Event-sourced configuration</p>
+        <h2 id="behavior-modal-title">Configure agent behavior</h2>
+        <p class="helper">Demo/backtest control: saving appends an operational behavior event. Production access would be restricted to operators.</p>
+      </header>
+      <label for="behavior-name">Behavior name</label>
+      <input id="behavior-name" type="text" maxlength="80" required>
+      <label for="behavior-instructions">Operational instructions</label>
+      <textarea id="behavior-instructions" rows="16" maxlength="20000" required></textarea>
+      <div class="modal-actions">
+        <button id="cancel-behavior" class="text-button" type="button">Cancel</button>
+        <button id="apply-behavior" type="submit">Append behavior event</button>
       </div>
     </form>
   </dialog>

@@ -5,6 +5,7 @@ import com.sierraoutfitters.agent.events.AgentMessageProduced;
 import com.sierraoutfitters.agent.events.ConversationEvent;
 import com.sierraoutfitters.agent.events.ConversationEscalated;
 import com.sierraoutfitters.agent.events.ConversationStarted;
+import com.sierraoutfitters.agent.events.ConversationAgentBehaviorSet;
 import com.sierraoutfitters.agent.events.CustomerMessageReceived;
 import com.sierraoutfitters.agent.events.EventEnvelope;
 import com.sierraoutfitters.agent.events.EventToAppend;
@@ -28,9 +29,11 @@ import java.util.UUID;
 
 public final class ConversationRepository {
     private final EventStore eventStore;
+    private final AgentBehavior defaultBehavior;
 
-    public ConversationRepository(EventStore eventStore) {
+    public ConversationRepository(EventStore eventStore, AgentBehavior defaultBehavior) {
         this.eventStore = Objects.requireNonNull(eventStore, "eventStore");
+        this.defaultBehavior = Objects.requireNonNull(defaultBehavior, "defaultBehavior");
     }
 
     public ConversationState start(CustomerSession customer) throws SQLException {
@@ -40,6 +43,12 @@ public final class ConversationRepository {
                         UUID.randomUUID(),
                         new ConversationStarted(
                                 conversationId, customer.name(), customer.email())),
+                new EventToAppend(
+                        UUID.randomUUID(),
+                        new ConversationAgentBehaviorSet(
+                                conversationId,
+                                defaultBehavior.name(),
+                                defaultBehavior.instructions())),
                 new EventToAppend(
                         UUID.randomUUID(),
                         new ConversationPersonaSet(
@@ -142,6 +151,14 @@ public final class ConversationRepository {
         return require(conversationId);
     }
 
+    public ConversationState setAgentBehavior(
+            UUID conversationId, AgentBehavior behavior) throws SQLException {
+        require(conversationId);
+        append(new ConversationAgentBehaviorSet(
+                conversationId, behavior.name(), behavior.instructions()));
+        return require(conversationId);
+    }
+
     public void appendResponseQualityCheck(
             UUID conversationId,
             int assistantMessageNumber,
@@ -165,7 +182,7 @@ public final class ConversationRepository {
     }
 
     public ConversationState require(UUID conversationId) throws SQLException {
-        return ConversationState.fold(conversationId, eventStore.readAll())
+        return ConversationState.fold(conversationId, eventStore.readAll(), defaultBehavior)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unknown conversation: " + conversationId));
     }
@@ -180,7 +197,7 @@ public final class ConversationRepository {
             }
         });
         return ids.stream()
-                .map(id -> ConversationState.fold(id, events).orElseThrow())
+                .map(id -> ConversationState.fold(id, events, defaultBehavior).orElseThrow())
                 .sorted(Comparator.comparing(ConversationState::startedAt).reversed())
                 .toList();
     }

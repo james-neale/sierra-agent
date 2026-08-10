@@ -20,6 +20,11 @@ const personaInstructions = $('#persona-instructions');
 const personaMaxLength = $('#persona-max-length');
 const personaClosingPolicy = $('#persona-closing-policy');
 const personaQualityEnabled = $('#persona-quality-enabled');
+const behaviorModal = $('#behavior-modal');
+const behaviorForm = $('#behavior-form');
+const openBehaviorButton = $('#open-behavior');
+const behaviorName = $('#behavior-name');
+const behaviorInstructions = $('#behavior-instructions');
 
 const PERSONAS = {
   'trail-guide': {
@@ -109,6 +114,7 @@ function resetConversation() {
   renderComposerState();
   renderClock();
   renderPersona();
+  renderBehavior();
 }
 
 function renderConversation() {
@@ -139,6 +145,11 @@ function renderConversation() {
       <strong>conversation_persona_set · active</strong>
       <code>${escapeHtml(conversation.persona.name)}\n${escapeHtml(conversation.persona.instructions)}\nmax: ${conversation.persona.maxResponseCharacters} chars\nclosing question: ${escapeHtml(conversation.persona.closingQuestionPolicy)}\nquality checks: ${conversation.persona.responseQualityChecksEnabled ? 'enabled' : 'disabled'}</code>
     </article>`;
+  const behaviorEvent = `
+    <article class="event-card">
+      <strong>conversation_agent_behavior_set · active</strong>
+      <code>${escapeHtml(conversation.agentBehavior.name)}\n${escapeHtml(conversation.agentBehavior.instructions)}</code>
+    </article>`;
   const toolEvents = conversation.toolCalls.map(call => `
     <article class="event-card ${call.output !== null ? '' : 'pending'}">
       <strong>${escapeHtml(call.name)} · ${call.output !== null ? 'completed' : 'pending'}</strong>
@@ -164,10 +175,11 @@ function renderConversation() {
       <strong>conversation_escalated · terminal failure</strong>
       <code>reason: ${escapeHtml(conversation.escalation.reason)}\nsource call: ${escapeHtml(conversation.escalation.callId)}\nat: ${escapeHtml(conversation.escalation.escalatedAt)}</code>
     </article>` : '';
-  events.innerHTML = personaEvent + clockEvent + toolEvents + attachmentEvents + adversaryEvents + qualityEvents + escalationEvent;
+  events.innerHTML = behaviorEvent + personaEvent + clockEvent + toolEvents + attachmentEvents + adversaryEvents + qualityEvents + escalationEvent;
   renderComposerState();
   renderClock();
   renderPersona();
+  renderBehavior();
 }
 
 function renderComposerState() {
@@ -205,6 +217,38 @@ function populatePersonaModal() {
   personaMaxLength.value = persona.maxResponseCharacters;
   personaClosingPolicy.value = persona.closingQuestionPolicy;
   personaQualityEnabled.checked = persona.responseQualityChecksEnabled;
+}
+
+function renderBehavior() {
+  const active = Boolean(state.conversation);
+  openBehaviorButton.disabled = !active;
+  if (!active) {
+    $('#active-behavior-name').textContent = 'No conversation selected';
+    $('#behavior-status').textContent = 'Start a conversation to inspect its operational instructions.';
+    return;
+  }
+  $('#active-behavior-name').textContent = state.conversation.agentBehavior.name;
+  $('#behavior-status').textContent = 'Controls tools, factuality, privacy, and escalation policy for this conversation.';
+}
+
+function populateBehaviorModal() {
+  behaviorName.value = state.conversation.agentBehavior.name;
+  behaviorInstructions.value = state.conversation.agentBehavior.instructions;
+}
+
+async function updateBehavior() {
+  if (!state.conversation) return;
+  state.conversation = await request(
+    `/api/conversations/${state.conversation.conversationId}/behavior`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        customerEmail: state.customer.email,
+        name: behaviorName.value,
+        instructions: behaviorInstructions.value
+      })
+    });
+  renderConversation();
+  behaviorModal.close();
 }
 
 async function updatePersona() {
@@ -318,6 +362,16 @@ personaForm.addEventListener('submit', event => {
   updatePersona().catch(showError);
 });
 $('#cancel-persona').addEventListener('click', () => personaModal.close());
+openBehaviorButton.addEventListener('click', () => {
+  if (!state.conversation) return;
+  populateBehaviorModal();
+  behaviorModal.showModal();
+});
+behaviorForm.addEventListener('submit', event => {
+  event.preventDefault();
+  updateBehavior().catch(showError);
+});
+$('#cancel-behavior').addEventListener('click', () => behaviorModal.close());
 $('#toggle-events').addEventListener('click', event => {
   const panel = $('#event-panel');
   panel.classList.toggle('hidden');

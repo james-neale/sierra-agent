@@ -23,11 +23,13 @@ public record ConversationState(
         List<AdversaryCheck> adversaryChecks,
         Instant currentTimeOverride,
         PersonaConfiguration persona,
+        AgentBehavior agentBehavior,
         Escalation escalation
 ) {
     public ConversationState {
         Objects.requireNonNull(conversationId, "conversationId");
         Objects.requireNonNull(persona, "persona");
+        Objects.requireNonNull(agentBehavior, "agentBehavior");
         messages = List.copyOf(messages);
         toolCalls = List.copyOf(toolCalls);
         orderAttachments = List.copyOf(orderAttachments);
@@ -36,13 +38,18 @@ public record ConversationState(
     }
 
     public static Optional<ConversationState> fold(
-            UUID conversationId, Iterable<EventEnvelope> envelopes) {
-        return foldThrough(conversationId, envelopes, Long.MAX_VALUE);
+            UUID conversationId,
+            Iterable<EventEnvelope> envelopes,
+            AgentBehavior fallbackBehavior) {
+        return foldThrough(conversationId, envelopes, Long.MAX_VALUE, fallbackBehavior);
     }
 
     public static Optional<ConversationState> foldThrough(
-            UUID conversationId, Iterable<EventEnvelope> envelopes, long maximumSequence) {
-        FoldAccumulator projection = new FoldAccumulator(conversationId);
+            UUID conversationId,
+            Iterable<EventEnvelope> envelopes,
+            long maximumSequence,
+            AgentBehavior fallbackBehavior) {
+        FoldAccumulator projection = new FoldAccumulator(conversationId, fallbackBehavior);
         for (EventEnvelope envelope : envelopes) {
             if (envelope.sequence() > maximumSequence) {
                 break;
@@ -75,10 +82,12 @@ public record ConversationState(
         private final List<AdversaryCheck> adversaryChecks = new ArrayList<>();
         private Instant currentTimeOverride;
         private PersonaConfiguration persona = PersonaConfiguration.DEFAULT;
+        private AgentBehavior agentBehavior;
         private Escalation escalation;
 
-        private FoldAccumulator(UUID conversationId) {
+        private FoldAccumulator(UUID conversationId, AgentBehavior fallbackBehavior) {
             this.conversationId = Objects.requireNonNull(conversationId, "conversationId");
+            this.agentBehavior = Objects.requireNonNull(fallbackBehavior, "fallbackBehavior");
         }
 
         private void apply(EventEnvelope envelope, ConversationEvent event) {
@@ -105,6 +114,7 @@ public record ConversationState(
                     adversaryChecks,
                     currentTimeOverride,
                     persona,
+                    agentBehavior,
                     escalation));
         }
 
@@ -189,6 +199,12 @@ public record ConversationState(
                     maxResponseCharacters,
                     closingQuestionPolicy,
                     responseQualityChecksEnabled);
+        }
+
+        @Override
+        public void setAgentBehavior(String name, String instructions) {
+            requireStarted();
+            agentBehavior = new AgentBehavior(name, instructions);
         }
 
         @Override
