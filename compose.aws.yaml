@@ -1,0 +1,47 @@
+services:
+  event-db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: sierra
+      POSTGRES_USER: sierra
+      POSTGRES_PASSWORD: sierra
+    volumes:
+      - sierra-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sierra -d sierra"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  seed:
+    image: ${SIERRA_IMAGE}
+    entrypoint: ["java", "-cp", "/app/app.jar"]
+    command: ["com.sierraoutfitters.agent.utils.seed.SeedEventsApplication"]
+    environment: &database-environment
+      SIERRA_DB_URL: jdbc:postgresql://event-db:5432/sierra
+      SIERRA_DB_USER: sierra
+      SIERRA_DB_PASSWORD: sierra
+    depends_on:
+      event-db:
+        condition: service_healthy
+
+  app:
+    image: ${SIERRA_IMAGE}
+    environment:
+      <<: *database-environment
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      SIERRA_DEMO_PASSWORD_FILE: /run/secrets/demo-password
+      PORT: 8080
+    volumes:
+      - /opt/sierra/api_key.json:/app/api_key.json:ro
+      - /opt/sierra/demo-password:/run/secrets/demo-password:ro
+    ports:
+      - "80:8080"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  sierra-postgres:

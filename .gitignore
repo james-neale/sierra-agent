@@ -1,0 +1,6 @@
+target/
+.idea/
+*.iml
+.env
+api_key.json
+eval-logs/

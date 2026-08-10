@@ -1,0 +1,16 @@
+services:
+  event-db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: sierra
+      POSTGRES_USER: sierra
+      POSTGRES_PASSWORD: sierra
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sierra -d sierra"]
+      interval: 1s
+      timeout: 3s
+      retries: 20

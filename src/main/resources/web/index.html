@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A replayable, event-sourced customer service agent for Sierra Outfitters.">
+  <title>Sierra Outfitters · Trail Desk</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div class="brand-mark" aria-hidden="true">▲</div>
+      <div>
+        <p class="eyebrow">Sierra Outfitters</p>
+        <h1>Trail Desk</h1>
+      </div>
+      <div class="system-status"><span></span> Event stream live</div>
+    </header>
+
+    <main class="workspace">
+      <aside class="rail">
+        <section>
+          <label for="customer">Demo customer</label>
+          <select id="customer" aria-label="Select a demo customer"></select>
+          <p class="helper">Identity is fixed for the selected conversation and scopes every order tool.</p>
+        </section>
+
+        <div class="rail-heading">
+          <h2>Conversations</h2>
+          <button id="new-thread" class="icon-button" type="button" aria-label="Start a new conversation">+</button>
+        </div>
+        <div id="threads" class="thread-list" aria-live="polite"></div>
+
+        <div class="demo-note">
+          <strong>Interview demo</strong>
+          <p>The outer password protects API spend. Customer selection demonstrates session scoping, not production authentication.</p>
+        </div>
+      </aside>
+
+      <section class="chat-panel">
+        <header class="panel-header">
+          <div>
+            <p class="eyebrow">Current trail</p>
+            <h2 id="thread-title">Start a conversation</h2>
+          </div>
+          <button id="toggle-events" class="text-button" type="button" aria-expanded="true">Hide event trail</button>
+        </header>
+
+        <div id="messages" class="messages" aria-live="polite">
+          <div class="empty-state">
+            <div class="contour" aria-hidden="true"></div>
+            <h3>Ready for the next question</h3>
+            <p>Ask about an order, browse the full order list, or get product recommendations.</p>
+          </div>
+        </div>
+
+        <form id="composer" class="composer">
+          <label class="sr-only" for="message">Message Sierra</label>
+          <textarea id="message" rows="1" placeholder="Ask Sierra about an order or product…" required></textarea>
+          <button id="send" type="submit">Send <span aria-hidden="true">↗</span></button>
+        </form>
+      </section>
+
+      <aside id="event-panel" class="event-panel">
+        <header class="panel-header">
+          <div>
+            <p class="eyebrow">Folded projection</p>
+            <h2>Event trail</h2>
+          </div>
+        </header>
+        <section class="persona-control">
+          <p class="eyebrow">Agent persona</p>
+          <strong id="active-persona-name">No conversation selected</strong>
+          <p id="persona-status" class="helper">Start a conversation to configure its persona.</p>
+          <button id="open-persona" type="button">Configure persona</button>
+        </section>
+        <section class="clock-control">
+          <label for="test-time">Simulated Pacific time</label>
+          <input id="test-time" type="datetime-local" aria-describedby="clock-status">
+          <div class="clock-actions">
+            <button id="apply-time" type="button">Apply override</button>
+            <button id="clear-time" class="text-button" type="button">Use real time</button>
+          </div>
+          <p id="clock-status" class="helper">Using the real current time.</p>
+        </section>
+        <div id="events" class="events">
+          <p class="helper">Tool calls and results will appear here after the agent takes action.</p>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <dialog id="persona-modal" class="persona-modal" aria-labelledby="persona-modal-title">
+    <form id="persona-form" class="persona-form">
+      <header>
+        <p class="eyebrow">Event-sourced configuration</p>
+        <h2 id="persona-modal-title">Configure persona</h2>
+        <p class="helper">Saving appends a persona event. Historical versions remain replayable.</p>
+      </header>
+      <label for="persona-preset">Preset</label>
+      <select id="persona-preset">
+        <option value="trail-guide">Sierra Trail Guide</option>
+        <option value="calm-support">Calm Support Specialist</option>
+        <option value="gear-expert">Practical Gear Expert</option>
+        <option value="custom">Custom</option>
+      </select>
+      <label for="persona-name">Persona name</label>
+      <input id="persona-name" type="text" maxlength="80" required>
+      <label for="persona-instructions">Style instructions</label>
+      <textarea id="persona-instructions" rows="5" maxlength="1000" required></textarea>
+      <div class="policy-grid">
+        <div>
+          <label for="persona-max-length">Maximum response length</label>
+          <input id="persona-max-length" type="number" min="120" max="2000" step="10" required>
+        </div>
+        <div>
+          <label for="persona-closing-policy">Closing question</label>
+          <select id="persona-closing-policy">
+            <option value="OPTIONAL">Optional</option>
+            <option value="REQUIRED">Required</option>
+            <option value="FORBIDDEN">Forbidden</option>
+          </select>
+        </div>
+      </div>
+      <label class="checkbox-label" for="persona-quality-enabled">
+        <input id="persona-quality-enabled" type="checkbox" checked>
+        Record basic response quality checks
+      </label>
+      <div class="modal-actions">
+        <button id="cancel-persona" class="text-button" type="button">Cancel</button>
+        <button id="apply-persona" type="submit">Append persona event</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/app.js" defer></script>
+</body>
+</html>
