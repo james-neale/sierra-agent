@@ -203,7 +203,8 @@ Thirteen versioned event types describe its lifecycle:
   operational reason, and event timestamp. Once folded, no further customer message is accepted.
 
 `ConversationState.fold` selects events for one conversation ID and recreates both its ordered
-`ChatMessage` list and structured tool-call audit records. Tool events are intentionally not
+`ChatMessage` list, per-role message counts, and structured tool-call audit records. Consumers
+use those folded counts rather than rescanning the completed transcript. Tool events are intentionally not
 added to the model's cross-turn message history; they remain replay and diagnostic evidence.
 Before every model call, `SierraAgent` appends the new customer event and uses this freshly
 folded state as OpenAI input. The Responses API loop records each requested/completed tool pair,

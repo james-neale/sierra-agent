@@ -272,7 +272,7 @@ public final class WebApplication {
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("conversationId", conversation.conversationId());
         summary.put("startedAt", conversation.startedAt().toString());
-        summary.put("messageCount", conversation.messages().size());
+        summary.put("messageCount", conversation.messageCount());
         summary.put("toolCallCount", conversation.toolCalls().size());
         conversation.time().override().ifPresent(override -> {
             summary.put("currentTimeOverride", override.toString());

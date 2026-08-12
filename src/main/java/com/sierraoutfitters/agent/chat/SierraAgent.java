@@ -58,30 +58,49 @@ public final class SierraAgent {
     }
 
     public String reply(String userMessage) throws IOException, InterruptedException, SQLException {
-        ConversationState before = conversations.require(conversationId);
-        if (!before.acceptingMessages()) {
-            throw new ConversationClosedException();
-        }
-        int customerMessageNumber = countMessages(before.messages(), "user") + 1;
-        int assistantMessageNumber = countMessages(before.messages(), "assistant") + 1;
+        ConversationState currentConversation = requireOpenConversation();
+        int customerMessageNumber = currentConversation.customerMessageCount() + 1;
+        int assistantMessageNumber = currentConversation.assistantMessageCount() + 1;
+        ConversationState conversationWithCustomerMessage =
+                conversations.appendCustomerMessage(conversationId, userMessage);
 
-        ConversationState state = conversations.appendCustomerMessage(conversationId, userMessage);
-        CompletableFuture<AdversaryChecker.Result> adversaryCheck = CompletableFuture.supplyAsync(
-                () -> adversaryChecker.check(userMessage));
+        CompletableFuture<AdversaryChecker.Result> adversaryCheck =
+                startAdversaryCheck(userMessage);
 
-        LanguageModel.Response modelResponse =
-                model.respond(instructionsFor(state.agentBehavior(), state.persona()), state.messages());
+        LanguageModel.Response modelResponse = askModel(conversationWithCustomerMessage);
         AdversaryChecker.Result adversaryResult = await(adversaryCheck);
         conversations.appendAdversaryCheck(
                 conversationId, customerMessageNumber, adversaryResult);
 
         ResponseDecision response = decideResponse(modelResponse, adversaryResult);
-        ResponseQualityChecker.Result quality =
-                qualityChecker.check(response.answer(), state.persona());
+        ResponseQualityChecker.Result quality = qualityChecker.check(
+                response.answer(), conversationWithCustomerMessage.persona());
         conversations.appendResponseQualityCheck(
                 conversationId, assistantMessageNumber, quality);
-        response.persist(conversations, conversationId, assistantMessageNumber);
+
+        response.persist(
+                conversations, conversationId, assistantMessageNumber);
         return response.answer();
+    }
+
+    private ConversationState requireOpenConversation() throws SQLException {
+        ConversationState conversation = conversations.require(conversationId);
+        if (!conversation.acceptingMessages()) {
+            throw new ConversationClosedException();
+        }
+        return conversation;
+    }
+
+    private CompletableFuture<AdversaryChecker.Result> startAdversaryCheck(String userMessage) {
+        return CompletableFuture.supplyAsync(
+                () -> adversaryChecker.check(userMessage));
+    }
+
+    private LanguageModel.Response askModel(ConversationState conversation)
+            throws IOException, InterruptedException {
+        return model.respond(
+                instructionsFor(conversation.agentBehavior(), conversation.persona()),
+                conversation.messages());
     }
 
     private ResponseDecision decideResponse(
@@ -141,10 +160,6 @@ public final class SierraAgent {
             }
             return new AdversaryChecker.Result(false, List.of("adversary checker failed"));
         }
-    }
-
-    private static int countMessages(List<ChatMessage> messages, String role) {
-        return (int) messages.stream().filter(message -> message.role().equals(role)).count();
     }
 
     private String instructionsFor(

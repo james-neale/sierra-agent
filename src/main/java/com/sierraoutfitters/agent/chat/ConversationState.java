@@ -17,6 +17,8 @@ public record ConversationState(
         CustomerSession customer,
         Instant startedAt,
         List<ChatMessage> messages,
+        int customerMessageCount,
+        int assistantMessageCount,
         List<ToolCall> toolCalls,
         List<OrderAttachment> orderAttachments,
         List<QualityCheck> qualityChecks,
@@ -36,6 +38,10 @@ public record ConversationState(
         orderAttachments = List.copyOf(orderAttachments);
         qualityChecks = List.copyOf(qualityChecks);
         adversaryChecks = List.copyOf(adversaryChecks);
+        if (customerMessageCount < 0 || assistantMessageCount < 0
+                || customerMessageCount + assistantMessageCount != messages.size()) {
+            throw new IllegalArgumentException("Folded message counts must match the transcript");
+        }
     }
 
     public static Optional<ConversationState> fold(
@@ -71,12 +77,18 @@ public record ConversationState(
         return escalation == null;
     }
 
+    public int messageCount() {
+        return customerMessageCount + assistantMessageCount;
+    }
+
     private static final class FoldAccumulator implements ConversationEvent.Projection {
         private final UUID conversationId;
         private long version;
         private CustomerSession customer;
         private Instant startedAt;
         private final List<ChatMessage> messages = new ArrayList<>();
+        private int customerMessageCount;
+        private int assistantMessageCount;
         private final List<ToolCall> toolCalls = new ArrayList<>();
         private final List<OrderAttachment> orderAttachments = new ArrayList<>();
         private final List<QualityCheck> qualityChecks = new ArrayList<>();
@@ -109,6 +121,8 @@ public record ConversationState(
                     customer,
                     startedAt,
                     messages,
+                    customerMessageCount,
+                    assistantMessageCount,
                     toolCalls,
                     orderAttachments,
                     qualityChecks,
@@ -137,12 +151,14 @@ public record ConversationState(
                         "Customer message appeared after conversation escalation");
             }
             messages.add(ChatMessage.user(content));
+            customerMessageCount++;
         }
 
         @Override
         public void produceAgentMessage(String content) {
             requireStarted();
             messages.add(ChatMessage.assistant(content));
+            assistantMessageCount++;
         }
 
         @Override

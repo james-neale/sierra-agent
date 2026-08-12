@@ -82,12 +82,9 @@ public final class Application {
                 }
                 System.out.println("Sierra: " + agent.reply(message));
                 ConversationState replayed = conversations.require(conversation.conversationId());
-                int assistantMessageNumber = (int) replayed.messages().stream()
-                        .filter(chatMessage -> chatMessage.role().equals("assistant"))
-                        .count();
                 replayed.orderAttachments().stream()
                         .filter(attachment -> attachment.assistantMessageNumber()
-                                == assistantMessageNumber)
+                                == replayed.assistantMessageCount())
                         .forEach(attachment -> {
                             System.out.printf(
                                     "Order attachment: %s · %s · items %s%n",

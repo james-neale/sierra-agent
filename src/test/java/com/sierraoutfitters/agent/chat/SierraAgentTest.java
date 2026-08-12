@@ -98,6 +98,9 @@ class SierraAgentTest {
         assertEquals(List.of(
                 ChatMessage.user("Where is order W002?"),
                 ChatMessage.assistant("Your order is in transit.")), replayed.messages());
+        assertEquals(1, replayed.customerMessageCount());
+        assertEquals(1, replayed.assistantMessageCount());
+        assertEquals(2, replayed.messageCount());
         assertEquals(List.of(new ConversationState.ToolCall(
                 "call-123",
                 "lookup_order",

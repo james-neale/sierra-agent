@@ -30,7 +30,7 @@ public final class ConversationSelector {
             output.printf("  %d. Resume %s (%d messages, started %s)%n",
                     index + 2,
                     conversation.conversationId(),
-                    conversation.messages().size(),
+                    conversation.messageCount(),
                     conversation.startedAt());
         }
 
