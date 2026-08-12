@@ -31,8 +31,8 @@ Region                      eu-central-1
 EC2 instance                i-0cff17916c8e427b0
 Elastic IP                  18.157.123.13
 ECR repository              sierra-agent-demo
-Deployed image              web-v7
-Image digest                sha256:11a9ed1006e32d2c40a95086d035796770391b1825f6ada21738a485d63eef51
+Deployed image              web-v9
+Image digest                sha256:874242d72391d951ed59957a988364ce8f9dfdec1bd04e8d054e89a95bfa81ee
 CloudFront distribution     EBHMYVDEE5CAG
 CloudFront URL              https://d3218febzef98z.cloudfront.net
 Security group              sg-01c246ed2415846aa

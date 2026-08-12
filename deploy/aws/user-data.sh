@@ -10,7 +10,7 @@ cat >/opt/sierra/start.sh <<'SCRIPT'
 set -euo pipefail
 
 AWS_REGION=eu-central-1
-IMAGE=683598612439.dkr.ecr.eu-central-1.amazonaws.com/sierra-agent-demo:web-v7
+IMAGE=683598612439.dkr.ecr.eu-central-1.amazonaws.com/sierra-agent-demo:web-v9
 REGISTRY=683598612439.dkr.ecr.eu-central-1.amazonaws.com
 
 aws ssm get-parameter \
