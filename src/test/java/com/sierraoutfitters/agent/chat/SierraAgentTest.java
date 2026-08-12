@@ -7,7 +7,6 @@ import com.sierraoutfitters.agent.events.EventStore;
 import com.sierraoutfitters.agent.tools.OrderLookupResult;
 import com.sierraoutfitters.agent.tools.OrderSummary;
 import com.sierraoutfitters.agent.tools.EscalationResult;
-import com.sierraoutfitters.agent.utils.config.AgentBehaviorLoader;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -25,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SierraAgentTest {
-    private static final AgentBehavior DEFAULT_BEHAVIOR = AgentBehaviorLoader.load();
+    private static final AgentBehavior DEFAULT_BEHAVIOR = AgentBehavior.DEFAULT;
 
     @Test
     void replaysPersistedConversationIntoAFreshAgent() throws Exception {
@@ -120,8 +119,10 @@ class SierraAgentTest {
         ConversationState cleared = conversations.clearCurrentTimeOverride(
                 conversation.conversationId());
 
-        assertEquals(simulatedTime, overridden.currentTimeOverride());
-        assertEquals(null, cleared.currentTimeOverride());
+        assertEquals(simulatedTime, overridden.time().currentTime());
+        assertEquals(java.util.Optional.of(simulatedTime), overridden.time().override());
+        assertTrue(cleared.time() instanceof NoTimeOverride);
+        assertTrue(cleared.time().override().isEmpty());
     }
 
     @Test

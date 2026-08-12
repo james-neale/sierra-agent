@@ -216,6 +216,10 @@ response gate only after generation, so its small programmatic cost is normally 
 the model call. A failed or crashed check is fail-closed: generated prose is discarded and a
 safe response is persisted instead. Passing checks do not alter the model response.
 
+The folded clock is a `ConversationTime`, not a nullable instant. `NoTimeOverride.currentTime()`
+resolves the real current instant, while `OverriddenTime.currentTime()` returns its recorded test
+instant. Callers therefore use the same method without branching on whether an override exists.
+
 The quality checker is deliberately advisory. It checks the active persona's length and closing
 question policy plus one small malformed-tail heuristic, then records the outcome as an event.
 It does not ask a second model to judge the first model and cannot override deterministic tool,
@@ -226,11 +230,11 @@ it from overriding customer scoping, privacy, tool routing, or factuality rules.
 conversations atomically append their start and default persona events. Subsequent persona
 changes append another event; no prior configuration is updated.
 
-`AgentBehavior` is separate operational configuration loaded from `agent-behavior.txt` or an
-operator-provided `SIERRA_AGENT_BEHAVIOR_FILE`. `SierraAgent` contains no base prompt literal;
-it consumes the behavior from folded conversation state. New conversations persist the exact
-configured behavior as an event. The web modal exposes this as an explicit demo/backtest control;
-a production deployment would restrict behavior changes to an operator-controlled release path.
+`AgentBehavior` is separate typed operational configuration. `SierraAgent` contains no base
+prompt literal; it consumes behavior from folded conversation state. New conversations persist
+the exact default behavior as an event. The web modal exposes behavior changes as an explicit
+demo/backtest control; a production deployment would restrict them to an operator-controlled
+release path.
 
 Successful `lookup_order` and `list_orders` results are projected into structured order
 attachments. Tools return immutable Java records, and `LanguageModel.Response` carries those
@@ -331,8 +335,6 @@ Local database defaults match `compose.yaml`:
 SIERRA_DB_URL=jdbc:postgresql://127.0.0.1:5433/sierra
 SIERRA_DB_USER=sierra
 SIERRA_DB_PASSWORD=sierra
-SIERRA_AGENT_BEHAVIOR_FILE=/optional/operator/managed/agent-behavior.txt
-SIERRA_AGENT_BEHAVIOR_NAME=sierra-customer-service-v1
 ```
 
 All three can be overridden through environment variables. Port 5433 avoids conflicting with

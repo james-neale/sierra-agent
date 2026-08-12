@@ -6,11 +6,11 @@ import com.sierraoutfitters.agent.chat.ChatMessage;
 import com.sierraoutfitters.agent.chat.LanguageModel;
 import com.sierraoutfitters.agent.chat.OpenAiResponsesClient;
 import com.sierraoutfitters.agent.chat.SierraAgent;
+import com.sierraoutfitters.agent.chat.AgentBehavior;
 import com.sierraoutfitters.agent.chat.ConversationRepository;
 import com.sierraoutfitters.agent.chat.ConversationState;
 import com.sierraoutfitters.agent.chat.PersistedToolCallRecorder;
 import com.sierraoutfitters.agent.utils.config.ApiKeyLoader;
-import com.sierraoutfitters.agent.utils.config.AgentBehaviorLoader;
 import com.sierraoutfitters.agent.events.EventEnvelope;
 import com.sierraoutfitters.agent.utils.console.CustomerSelector;
 import com.sierraoutfitters.agent.utils.db.DatabaseConfig;
@@ -134,7 +134,7 @@ public final class EvaluationApplication {
                         "Unknown scenario customer: " + scenario.customerEmail()));
 
         ConversationRepository conversations = new ConversationRepository(
-                eventStore, AgentBehaviorLoader.load());
+                eventStore, AgentBehavior.DEFAULT);
         ConversationState conversation = conversations.start(customer);
         if (scenario.currentTimeOverride() != null) {
             conversation = conversations.overrideCurrentTime(
@@ -144,9 +144,7 @@ public final class EvaluationApplication {
             conversation = conversations.setPersona(
                     conversation.conversationId(), scenario.personaOverride());
         }
-        Instant effectiveCurrentTime = conversation.currentTimeOverride() == null
-                ? Instant.now()
-                : conversation.currentTimeOverride();
+        Instant effectiveCurrentTime = conversation.time().currentTime();
         SierraAgent agent = new SierraAgent(
                 new RetryingLanguageModel(
                         new OpenAiResponsesClient(
@@ -191,9 +189,7 @@ public final class EvaluationApplication {
                 customer.name(),
                 customer.email(),
                 conversation.conversationId().toString(),
-                conversation.currentTimeOverride() == null
-                        ? null
-                        : conversation.currentTimeOverride().toString(),
+                conversation.time().override().map(Instant::toString).orElse(null),
                 conversation.persona(),
                 conversation.agentBehavior(),
                 agentModel,
@@ -265,7 +261,7 @@ public final class EvaluationApplication {
                 scenario.personaOverride() == null
                         ? com.sierraoutfitters.agent.chat.PersonaConfiguration.DEFAULT
                         : scenario.personaOverride(),
-                AgentBehaviorLoader.load(),
+                AgentBehavior.DEFAULT,
                 agentModel,
                 Instant.now().toString(),
                 false,

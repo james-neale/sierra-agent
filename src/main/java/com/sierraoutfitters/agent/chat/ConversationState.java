@@ -21,7 +21,7 @@ public record ConversationState(
         List<OrderAttachment> orderAttachments,
         List<QualityCheck> qualityChecks,
         List<AdversaryCheck> adversaryChecks,
-        Instant currentTimeOverride,
+        ConversationTime time,
         PersonaConfiguration persona,
         AgentBehavior agentBehavior,
         Escalation escalation
@@ -30,6 +30,7 @@ public record ConversationState(
         Objects.requireNonNull(conversationId, "conversationId");
         Objects.requireNonNull(persona, "persona");
         Objects.requireNonNull(agentBehavior, "agentBehavior");
+        Objects.requireNonNull(time, "time");
         messages = List.copyOf(messages);
         toolCalls = List.copyOf(toolCalls);
         orderAttachments = List.copyOf(orderAttachments);
@@ -80,7 +81,7 @@ public record ConversationState(
         private final List<OrderAttachment> orderAttachments = new ArrayList<>();
         private final List<QualityCheck> qualityChecks = new ArrayList<>();
         private final List<AdversaryCheck> adversaryChecks = new ArrayList<>();
-        private Instant currentTimeOverride;
+        private ConversationTime time = NoTimeOverride.INSTANCE;
         private PersonaConfiguration persona = PersonaConfiguration.DEFAULT;
         private AgentBehavior agentBehavior;
         private Escalation escalation;
@@ -112,7 +113,7 @@ public record ConversationState(
                     orderAttachments,
                     qualityChecks,
                     adversaryChecks,
-                    currentTimeOverride,
+                    time,
                     persona,
                     agentBehavior,
                     escalation));
@@ -176,13 +177,13 @@ public record ConversationState(
         @Override
         public void overrideCurrentTime(Instant currentTime) {
             requireStarted();
-            currentTimeOverride = currentTime;
+            time = new OverriddenTime(currentTime);
         }
 
         @Override
         public void clearCurrentTimeOverride() {
             requireStarted();
-            currentTimeOverride = null;
+            time = NoTimeOverride.INSTANCE;
         }
 
         @Override

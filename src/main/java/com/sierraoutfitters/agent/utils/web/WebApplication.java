@@ -12,7 +12,6 @@ import com.sierraoutfitters.agent.chat.PersistedToolCallRecorder;
 import com.sierraoutfitters.agent.chat.PersonaConfiguration;
 import com.sierraoutfitters.agent.chat.SierraAgent;
 import com.sierraoutfitters.agent.utils.config.ApiKeyLoader;
-import com.sierraoutfitters.agent.utils.config.AgentBehaviorLoader;
 import com.sierraoutfitters.agent.events.EventEnvelope;
 import com.sierraoutfitters.agent.utils.console.CustomerSelector;
 import com.sierraoutfitters.agent.utils.db.DatabaseConfig;
@@ -85,7 +84,7 @@ public final class WebApplication {
                 ApiKeyLoader.load(json),
                 System.getenv().getOrDefault("OPENAI_MODEL", "gpt-4.1-mini"),
                 WorldState.fold(events),
-                new ConversationRepository(eventStore, AgentBehaviorLoader.load()),
+                new ConversationRepository(eventStore, AgentBehavior.DEFAULT),
                 loadDemoPassword());
         application.start(Integer.parseInt(System.getenv().getOrDefault("PORT", "8080")));
     }
@@ -196,9 +195,7 @@ public final class WebApplication {
                                     world,
                                     json,
                                     customer,
-                                    existing.currentTimeOverride() == null
-                                            ? java.time.Instant.now()
-                                            : existing.currentTimeOverride()),
+                                    existing.time().currentTime()),
                             new PersistedToolCallRecorder(conversations, conversationId));
                     new SierraAgent(
                             languageModel, customer, conversations, conversationId).reply(content);
@@ -277,12 +274,12 @@ public final class WebApplication {
         summary.put("startedAt", conversation.startedAt().toString());
         summary.put("messageCount", conversation.messages().size());
         summary.put("toolCallCount", conversation.toolCalls().size());
-        summary.put("currentTimeOverride", conversation.currentTimeOverride() == null
-                ? null
-                : conversation.currentTimeOverride().toString());
-        summary.put("pacificTimeOverride", conversation.currentTimeOverride() == null
-                ? null
-                : conversation.currentTimeOverride().atZone(PACIFIC).toLocalDateTime().toString());
+        conversation.time().override().ifPresent(override -> {
+            summary.put("currentTimeOverride", override.toString());
+            summary.put(
+                    "pacificTimeOverride",
+                    override.atZone(PACIFIC).toLocalDateTime().toString());
+        });
         summary.put("persona", conversation.persona());
         summary.put("agentBehavior", conversation.agentBehavior());
         summary.put("escalation", conversation.escalation());
