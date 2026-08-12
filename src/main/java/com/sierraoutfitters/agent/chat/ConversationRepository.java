@@ -78,9 +78,8 @@ public final class ConversationRepository {
     public ConversationState appendAgentMessageWithAttachments(
             UUID conversationId,
             String content,
-            int assistantMessageNumber,
             List<OrderAttachmentProjector.OrderAttachment> attachments) throws SQLException {
-        require(conversationId);
+        int assistantMessageNumber = require(conversationId).assistantMessageCount() + 1;
         List<EventToAppend> events = new java.util.ArrayList<>();
         events.add(new EventToAppend(
                 UUID.randomUUID(), new AgentMessageProduced(conversationId, content)));
@@ -161,9 +160,8 @@ public final class ConversationRepository {
 
     public void appendResponseQualityCheck(
             UUID conversationId,
-            int assistantMessageNumber,
             ResponseQualityChecker.Result result) throws SQLException {
-        require(conversationId);
+        int assistantMessageNumber = require(conversationId).assistantMessageCount() + 1;
         append(new ResponseQualityChecked(
                 conversationId,
                 assistantMessageNumber,
@@ -174,9 +172,8 @@ public final class ConversationRepository {
 
     public void appendAdversaryCheck(
             UUID conversationId,
-            int customerMessageNumber,
             AdversaryChecker.Result result) throws SQLException {
-        require(conversationId);
+        int customerMessageNumber = require(conversationId).customerMessageCount();
         append(new AdversaryCheckCompleted(
                 conversationId, customerMessageNumber, result.passed(), result.reasons()));
     }

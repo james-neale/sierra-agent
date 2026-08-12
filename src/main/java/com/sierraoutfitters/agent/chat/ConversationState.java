@@ -1,12 +1,16 @@
 package com.sierraoutfitters.agent.chat;
 
 import com.sierraoutfitters.agent.auth.CustomerSession;
+import com.sierraoutfitters.agent.domain.Product;
 import com.sierraoutfitters.agent.events.ConversationEvent;
 import com.sierraoutfitters.agent.events.EventEnvelope;
+import com.sierraoutfitters.agent.events.ProductImported;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -61,7 +65,9 @@ public record ConversationState(
             if (envelope.sequence() > maximumSequence) {
                 break;
             }
-            if (envelope.event() instanceof ConversationEvent event
+            if (envelope.event() instanceof ProductImported imported) {
+                projection.importProduct(imported.product());
+            } else if (envelope.event() instanceof ConversationEvent event
                     && event.conversationId().equals(conversationId)) {
                 projection.apply(envelope, event);
             }
@@ -93,6 +99,7 @@ public record ConversationState(
         private final List<OrderAttachment> orderAttachments = new ArrayList<>();
         private final List<QualityCheck> qualityChecks = new ArrayList<>();
         private final List<AdversaryCheck> adversaryChecks = new ArrayList<>();
+        private final Map<String, Product> productsBySku = new LinkedHashMap<>();
         private ConversationTime time = NoTimeOverride.INSTANCE;
         private PersonaConfiguration persona = PersonaConfiguration.DEFAULT;
         private AgentBehavior agentBehavior;
@@ -111,6 +118,10 @@ public record ConversationState(
             version = envelope.sequence();
         }
 
+        private void importProduct(Product product) {
+            productsBySku.put(product.sku(), product);
+        }
+
         private Optional<ConversationState> state() {
             if (customer == null) {
                 return Optional.empty();
@@ -124,13 +135,23 @@ public record ConversationState(
                     customerMessageCount,
                     assistantMessageCount,
                     toolCalls,
-                    orderAttachments,
+                    orderAttachments.stream()
+                            .map(this::resolveProductNames)
+                            .toList(),
                     qualityChecks,
                     adversaryChecks,
                     time,
                     persona,
                     agentBehavior,
                     escalation));
+        }
+
+        private OrderAttachment resolveProductNames(OrderAttachment attachment) {
+            return attachment.withProductNames(attachment.productSkus().stream()
+                    .map(productsBySku::get)
+                    .filter(Objects::nonNull)
+                    .map(Product::name)
+                    .toList());
         }
 
         @Override
@@ -260,7 +281,8 @@ public record ConversationState(
                     status,
                     trackingNumber,
                     trackingUrl,
-                    productSkus));
+                    productSkus,
+                    List.of()));
         }
 
         @Override
@@ -313,9 +335,23 @@ public record ConversationState(
             String status,
             String trackingNumber,
             String trackingUrl,
-            List<String> productSkus) {
+            List<String> productSkus,
+            List<String> productNames) {
         public OrderAttachment {
             productSkus = List.copyOf(productSkus);
+            productNames = List.copyOf(productNames);
+        }
+
+        private OrderAttachment withProductNames(List<String> resolvedProductNames) {
+            return new OrderAttachment(
+                    assistantMessageNumber,
+                    callId,
+                    orderNumber,
+                    status,
+                    trackingNumber,
+                    trackingUrl,
+                    productSkus,
+                    resolvedProductNames);
         }
     }
 

@@ -1,9 +1,11 @@
 package com.sierraoutfitters.agent.chat;
 
 import com.sierraoutfitters.agent.auth.CustomerSession;
+import com.sierraoutfitters.agent.domain.Product;
 import com.sierraoutfitters.agent.events.EventEnvelope;
 import com.sierraoutfitters.agent.events.EventToAppend;
 import com.sierraoutfitters.agent.events.EventStore;
+import com.sierraoutfitters.agent.events.ProductImported;
 import com.sierraoutfitters.agent.tools.OrderLookupResult;
 import com.sierraoutfitters.agent.tools.OrderSummary;
 import com.sierraoutfitters.agent.tools.EscalationResult;
@@ -200,11 +202,20 @@ class SierraAgentTest {
                 conversation.conversationId());
 
         assertEquals("A concise answer.", agent.reply("Can you recommend a backpack?"));
+        assertEquals("A concise answer.", agent.reply("What about a smaller one?"));
         ConversationState replayed = conversations.require(conversation.conversationId());
         assertTrue(replayed.adversaryChecks().getFirst().passed());
         assertTrue(replayed.qualityChecks().getFirst().passed());
-        assertEquals(1, replayed.adversaryChecks().getFirst().customerMessageNumber());
-        assertEquals(1, replayed.qualityChecks().getFirst().assistantMessageNumber());
+        assertEquals(
+                List.of(1, 2),
+                replayed.adversaryChecks().stream()
+                        .map(ConversationState.AdversaryCheck::customerMessageNumber)
+                        .toList());
+        assertEquals(
+                List.of(1, 2),
+                replayed.qualityChecks().stream()
+                        .map(ConversationState.QualityCheck::assistantMessageNumber)
+                        .toList());
     }
 
     @Test
@@ -253,8 +264,8 @@ class SierraAgentTest {
 
     @Test
     void persistsOrderAttachmentFromTypedToolResultInsteadOfModelProse() throws Exception {
-        ConversationRepository conversations = new ConversationRepository(
-                new InMemoryEventStore(), DEFAULT_BEHAVIOR);
+        InMemoryEventStore store = new InMemoryEventStore();
+        ConversationRepository conversations = new ConversationRepository(store, DEFAULT_BEHAVIOR);
         CustomerSession customer = new CustomerSession("Jane Smith", "jane@example.com");
         ConversationState conversation = conversations.start(customer);
         LanguageModel model = (instructions, messages) -> new LanguageModel.Response(
@@ -272,10 +283,21 @@ class SierraAgentTest {
         new SierraAgent(model, customer, conversations, conversation.conversationId())
                 .reply("Where is #W002?");
 
+        store.appendAll(List.of(new EventToAppend(
+                java.util.UUID.randomUUID(),
+                new ProductImported(new Product(
+                        "Trail Pack",
+                        "SKI-1",
+                        10,
+                        "A lightweight trail pack",
+                        List.of("hiking"))))));
+
         ConversationState replayed = conversations.require(conversation.conversationId());
         assertEquals(1, replayed.orderAttachments().size());
         assertEquals("#W002", replayed.orderAttachments().getFirst().orderNumber());
         assertEquals("in-transit", replayed.orderAttachments().getFirst().status());
+        assertEquals(List.of("SKI-1"), replayed.orderAttachments().getFirst().productSkus());
+        assertEquals(List.of("Trail Pack"), replayed.orderAttachments().getFirst().productNames());
         assertFalse(replayed.messages().getLast().content().contains("in-transit"));
         assertFalse(replayed.messages().getLast().content().contains("cancelled"));
         assertTrue(replayed.messages().getLast().content().contains("verified"));

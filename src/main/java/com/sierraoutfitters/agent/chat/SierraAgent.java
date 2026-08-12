@@ -58,9 +58,7 @@ public final class SierraAgent {
     }
 
     public String reply(String userMessage) throws IOException, InterruptedException, SQLException {
-        ConversationState currentConversation = requireOpenConversation();
-        int customerMessageNumber = currentConversation.customerMessageCount() + 1;
-        int assistantMessageNumber = currentConversation.assistantMessageCount() + 1;
+        requireOpenConversation();
         ConversationState conversationWithCustomerMessage =
                 conversations.appendCustomerMessage(conversationId, userMessage);
 
@@ -69,26 +67,22 @@ public final class SierraAgent {
 
         LanguageModel.Response modelResponse = askModel(conversationWithCustomerMessage);
         AdversaryChecker.Result adversaryResult = await(adversaryCheck);
-        conversations.appendAdversaryCheck(
-                conversationId, customerMessageNumber, adversaryResult);
+        conversations.appendAdversaryCheck(conversationId, adversaryResult);
 
         ResponseDecision response = decideResponse(modelResponse, adversaryResult);
         ResponseQualityChecker.Result quality = qualityChecker.check(
                 response.answer(), conversationWithCustomerMessage.persona());
-        conversations.appendResponseQualityCheck(
-                conversationId, assistantMessageNumber, quality);
+        conversations.appendResponseQualityCheck(conversationId, quality);
 
-        response.persist(
-                conversations, conversationId, assistantMessageNumber);
+        response.persist(conversations, conversationId);
         return response.answer();
     }
 
-    private ConversationState requireOpenConversation() throws SQLException {
+    private void requireOpenConversation() throws SQLException {
         ConversationState conversation = conversations.require(conversationId);
         if (!conversation.acceptingMessages()) {
             throw new ConversationClosedException();
         }
-        return conversation;
     }
 
     private CompletableFuture<AdversaryChecker.Result> startAdversaryCheck(String userMessage) {
@@ -188,8 +182,7 @@ public final class SierraAgent {
 
         void persist(
                 ConversationRepository conversations,
-                UUID conversationId,
-                int assistantMessageNumber) throws SQLException;
+                UUID conversationId) throws SQLException;
     }
 
     private record MessageResponse(
@@ -206,10 +199,9 @@ public final class SierraAgent {
         @Override
         public void persist(
                 ConversationRepository conversations,
-                UUID conversationId,
-                int assistantMessageNumber) throws SQLException {
+                UUID conversationId) throws SQLException {
             conversations.appendAgentMessageWithAttachments(
-                    conversationId, answer, assistantMessageNumber, attachments);
+                    conversationId, answer, attachments);
         }
     }
 
@@ -218,8 +210,7 @@ public final class SierraAgent {
         @Override
         public void persist(
                 ConversationRepository conversations,
-                UUID conversationId,
-                int assistantMessageNumber) throws SQLException {
+                UUID conversationId) throws SQLException {
             conversations.appendEscalatedAgentMessage(
                     conversationId, answer, callId, reason);
         }

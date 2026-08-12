@@ -271,11 +271,12 @@ async function updatePersona() {
 
 function renderOrderAttachment(attachment) {
   const tracking = attachment.trackingUrl ? `<a href="${escapeHtml(attachment.trackingUrl)}" target="_blank" rel="noopener">Track with USPS ↗</a>` : '';
-  const skus = attachment.productSkus.length ? `<span>Items: ${escapeHtml(attachment.productSkus.join(', '))}</span>` : '';
+  const productNames = attachment.productNames.length ? attachment.productNames : attachment.productSkus;
+  const items = productNames.length ? `<span>Items: ${escapeHtml(productNames.join(', '))}</span>` : '';
   return `<section class="order-attachment" aria-label="Order ${escapeHtml(attachment.orderNumber)} status">
     <div><span class="attachment-label">Order</span><strong>${escapeHtml(attachment.orderNumber)}</strong></div>
     <div><span class="attachment-label">Status</span><strong>${escapeHtml(formatStatus(attachment.status))}</strong></div>
-    ${skus}${tracking}
+    ${items}${tracking}
   </section>`;
 }
 
